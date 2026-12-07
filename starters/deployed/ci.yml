@@ -67,7 +67,7 @@ jobs:
         run: |
           set -euo pipefail
           [[ -n "$URL" ]] || { echo "Set the STAGING_URL repo variable."; exit 1; }
-          for i in $(seq 1 20); do
+          for _ in $(seq 1 20); do
             if curl -fsS -o /dev/null --max-time 10 "$URL"; then echo "staging answers"; exit 0; fi
             sleep 15
           done
