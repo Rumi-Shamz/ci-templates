@@ -3,6 +3,11 @@
 When you set up a new project, or first touch a project that has **no**
 `.github/workflows/`, add CI from this repo's starters.
 
+0. Decide the branch model (README "Branch model"): a **deployed** project gets `staging` + `main`
+   and `starters/deployed/ci.yml`; a library, tool or config repo stays `main` only.
+   Creating `staging`, turning off auto-delete of head branches and setting deploy secrets are
+   the user's steps: list them as operator steps, don't do them.
+
 1. Detect the project type from its files:
    - `package.json` + `tsconfig.json` → `starters/node-ts/ci.yml`
    - `requirements.txt` or `pyproject.toml` → `starters/python/ci.yml`
@@ -11,10 +16,13 @@ When you set up a new project, or first touch a project that has **no**
    - plain HTML site that deploys to GitHub Pages → `starters/static-pages/ci.yml`; otherwise no CI
    - docs / agent-workspace repos with no code → **no CI**
 2. Copy the starter(s) into `.github/workflows/ci.yml`, set `push.branches` to the
-   repo's default branch, keep the pinned `uses:` SHA and its `# v1` comment.
+   repo's default branch (the deployed starter already lists `staging` and `main`),
+   keep the pinned `uses:` SHA and its `# v1` comment.
 3. Run the same commands locally first (lint/test/build). Fix workflow inputs only;
    never change application code just to make CI pass — report failures instead.
-4. Open a PR; never push directly to the default branch.
+4. Open a PR; never push directly to `main`. In a repo with `staging`, the PR targets `staging`.
 5. Never add PATs or other secrets. Use the built-in `GITHUB_TOKEN`; keep
    `permissions: contents: read` and raise permissions per job only when required.
+   The one exception is auto-promote, which uses the GitHub App key, passed explicitly to
+   `promote.yml` and only from pushes to `staging`.
 6. Pin any additional third-party action to a full commit SHA with a `# vX.Y.Z` comment.

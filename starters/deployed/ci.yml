@@ -1,0 +1,117 @@
+# CI/CD starter for a DEPLOYED project (staging + production). See README "Branch model".
+# Copy to .github/workflows/ci.yml, then:
+#   1. Swap the `checks` job for your project type's reusable workflow (node-ts shown).
+#   2. Replace the two deploy steps with your real deploy (Vercel, VPS script, Pages, ...).
+#      Deploy credentials live in GitHub Environments "staging" and "production", never here.
+#   3. Set repo variable STAGING_URL (health or home page) for the smoke check.
+#   4. Optional auto-promote: set repo variable AUTO_PROMOTE=true, plus GOBLIN_APP_ID
+#      (variable) and GOBLIN_APP_PRIVATE_KEY (secret), and narrow `allow` below.
+#
+# Flow:  feature branch -> PR into staging (checks only, no deploy)
+#        push to staging -> checks -> deploy staging -> smoke -> [auto-promote safe paths to main]
+#        staging -> main promote PR (everything else) -> push to main -> checks -> deploy production
+# Manual redeploy (no empty commits): Actions -> CI -> Run workflow, pick the branch.
+name: CI
+
+on:
+  pull_request:
+    branches: [staging, main]
+    paths-ignore:
+      - "docs/**"
+      - "**.md"
+  push:
+    branches: [staging, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Supersede PR runs; never cancel a push or deploy run (a half-finished deploy is worse
+# than wasted minutes).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  checks:
+    uses: Rumi-Shamz/ci-templates/.github/workflows/node-ts.yml@7fce04bff5ab5058e749b6fb33c3486880fd65ef # v1
+
+  deploy-staging:
+    name: Deploy staging
+    needs: [checks]
+    if: github.ref == 'refs/heads/staging' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: staging
+    concurrency:
+      group: deploy-staging
+      cancel-in-progress: false
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Deploy
+        # Replace with the real deploy. Pass secrets from the "staging" environment as env vars.
+        run: echo "TODO deploy ${GITHUB_SHA::7} to staging" && exit 1
+
+  smoke-staging:
+    name: Smoke check staging
+    needs: [deploy-staging]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Wait for staging to answer
+        env:
+          URL: ${{ vars.STAGING_URL }}
+        run: |
+          set -euo pipefail
+          [[ -n "$URL" ]] || { echo "Set the STAGING_URL repo variable."; exit 1; }
+          for i in $(seq 1 20); do
+            if curl -fsS -o /dev/null --max-time 10 "$URL"; then echo "staging answers"; exit 0; fi
+            sleep 15
+          done
+          echo "staging did not answer at $URL"; exit 1
+      # Add E2E here (Playwright etc.) when the project has it: it gates auto-promote.
+
+  promote:
+    needs: [smoke-staging]
+    if: github.ref == 'refs/heads/staging' && github.event_name == 'push' && vars.AUTO_PROMOTE == 'true'
+    uses: Rumi-Shamz/ci-templates/.github/workflows/promote.yml@ca832124473822b78768e5aefe12cf3924a212eb # v1
+    with:
+      app-id: ${{ vars.GOBLIN_APP_ID }}
+      # `*` crosses folders: `*.md` matches markdown anywhere, so deny what must stay manual.
+      allow: |
+        src/client/*
+        public/*
+        docs/*
+        *.md
+      deny: |
+        .github/*
+        .claude/*
+        */legal/*
+        *package.json
+        *package-lock.json
+        *.config.*
+        migrations/*
+    secrets:
+      app-private-key: ${{ secrets.GOBLIN_APP_PRIVATE_KEY }}
+
+  deploy-production:
+    name: Deploy production
+    needs: [checks]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Deploy
+        # Replace with the real deploy. Pass secrets from the "production" environment as env vars.
+        run: echo "TODO deploy ${GITHUB_SHA::7} to production" && exit 1
