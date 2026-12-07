@@ -1,0 +1,141 @@
+# Reusable: auto-promote a tested staging commit to production (main).
+#
+# Call it from the staging push run, after the staging deploy and its smoke/E2E check pass.
+# It compares main with the tested commit (everything main would gain, not just the last
+# merge) and merges that exact commit into main only if EVERY changed path matches `allow`
+# and none matches `deny`. Anything else waits for the usual staging -> main promote PR.
+#
+# Patterns are bash globs, one per line; `*` also matches `/`, so `src/web/*` covers the
+# whole folder. `deny` is checked first. Keep `allow` narrow: it ships to production with
+# no person in the loop. Never allow workflows, migrations, server code, package or build
+# config, or legal text.
+#
+# The merge runs as a GitHub App (1-hour token, Contents: write on this repo only). A merge
+# made with GITHUB_TOKEN would not trigger the production deploy on main.
+# Called only from pushes to the integration branch (never from PRs or feature branches),
+# so the App key never reaches untrusted code.
+name: promote
+
+on:
+  workflow_call:
+    inputs:
+      allow:
+        description: "Globs (one per line) that may reach production without a promote PR."
+        required: true
+        type: string
+      deny:
+        description: "Globs (one per line) that always need a promote PR. Checked before allow."
+        required: false
+        type: string
+        default: ""
+      production-branch:
+        description: "Branch to merge into."
+        required: false
+        type: string
+        default: main
+      app-id:
+        description: "GitHub App ID (e.g. vars.GOBLIN_APP_ID)."
+        required: true
+        type: string
+      timeout-minutes:
+        required: false
+        type: number
+        default: 10
+    secrets:
+      app-private-key:
+        description: "The App's private key (e.g. secrets.GOBLIN_APP_PRIVATE_KEY)."
+        required: true
+    outputs:
+      promoted:
+        description: "'true' if the commit was merged into the production branch."
+        value: ${{ jobs.promote.outputs.promoted }}
+
+permissions:
+  contents: read
+
+jobs:
+  promote:
+    name: Auto-promote to ${{ inputs.production-branch }}
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    concurrency:
+      group: promote-${{ github.repository }}
+      cancel-in-progress: false
+    outputs:
+      promoted: ${{ steps.merge.outputs.promoted || 'false' }}
+    steps:
+      - name: Checkout tested commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Compare with ${{ inputs.production-branch }}
+        id: scope
+        env:
+          ALLOW: ${{ inputs.allow }}
+          DENY: ${{ inputs.deny }}
+          BASE: ${{ inputs.production-branch }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin "$BASE"
+          # --no-renames: with rename detection git lists only the destination of a moved
+          # file, so moving server code into an allowed folder would look allowed.
+          git diff --no-renames --name-only "origin/$BASE" "$GITHUB_SHA" > changed-paths.txt
+          if [[ ! -s changed-paths.txt ]]; then
+            echo "$BASE already matches ${GITHUB_SHA::7}." >> "$GITHUB_STEP_SUMMARY"
+            echo "promote=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          matches() {  # matches <path> <newline-separated globs>
+            local path="$1" pattern
+            while IFS= read -r pattern; do
+              pattern="${pattern#"${pattern%%[![:space:]]*}"}"; pattern="${pattern%"${pattern##*[![:space:]]}"}"
+              [[ -z "$pattern" || "$pattern" == \#* ]] && continue
+              # shellcheck disable=SC2053  # unquoted on purpose: glob match
+              [[ "$path" == $pattern ]] && return 0
+            done <<< "$2"
+            return 1
+          }
+          blocked=()
+          while IFS= read -r path; do
+            [[ -z "$path" ]] && continue
+            if matches "$path" "$DENY" || ! matches "$path" "$ALLOW"; then blocked+=("$path"); fi
+          done < changed-paths.txt
+          if (( ${#blocked[@]} )); then
+            {
+              echo "Not auto-promoted. These paths need a promote PR:"
+              echo '```'
+              printf '%s\n' "${blocked[@]}"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "promote=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "promote=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Mint App token
+        id: app
+        if: steps.scope.outputs.promote == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ inputs.app-id }}
+          private-key: ${{ secrets.app-private-key }}
+          permission-contents: write
+
+      - name: Merge tested commit into ${{ inputs.production-branch }}
+        id: merge
+        if: steps.scope.outputs.promote == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          BASE: ${{ inputs.production-branch }}
+        run: |
+          set -euo pipefail
+          gh api -X POST "repos/${GITHUB_REPOSITORY}/merges" \
+            -f base="$BASE" \
+            -f head="$GITHUB_SHA" \
+            -f commit_message="Auto-promote from staging (${GITHUB_SHA::7})" \
+            --silent
+          echo "promoted=true" >> "$GITHUB_OUTPUT"
+          echo "Merged ${GITHUB_SHA::7} into $BASE." >> "$GITHUB_STEP_SUMMARY"

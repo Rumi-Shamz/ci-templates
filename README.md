@@ -9,6 +9,29 @@ where required), third-party actions pinned to full commit SHAs, a
 `timeout-minutes` on every job, `ubuntu-latest`, and **no secrets required**
 (only the built-in `GITHUB_TOKEN`).
 
+## Branch model
+
+Pick by whether the project runs somewhere people use it.
+
+| Project | Branches | Flow |
+| --- | --- | --- |
+| **Deployed** (web app, API, site with real users or a client) | `staging` + `main` | Feature branch → PR into `staging` (checks, no deploy). Push to `staging` deploys staging, then a smoke/E2E check. `staging` → `main` by a promote PR, or by auto-promote for safe paths. Push to `main` deploys production. |
+| **Library / tool / config** (published package, reusable workflow, CLI, agent config) | `main` only | Feature branch → PR into `main`. Releases are tags cut from `main`; consumers pin the tag or SHA. Add `staging` once other projects depend on it running correctly, e.g. a tool used by client repos. |
+| **Docs / notes, no code** | `main` only | No CI. |
+
+Rules that go with it:
+
+- **`main` is production.** Nobody pushes to it; it changes through a merged PR or the auto-promote job.
+- **`staging` is shared.** Humans and agents may push to it (checks and the staging deploy run on every push), but it is never deleted or force-pushed.
+- **Auto-delete head branches:** turn it **off** in repos with `staging`. Merging a `staging` → `main` promote PR would otherwise delete `staging` and retarget every open PR into it onto `main`. Private repos on the Free plan can't protect `staging` with a ruleset, so this setting is the only guard. Main-only repos keep it on.
+- **Redeploy without an empty commit:** the deployed starter has `workflow_dispatch`: Actions → CI → Run workflow on the branch.
+
+Use [`starters/deployed/ci.yml`](starters/deployed/ci.yml) for the deployed flow. It calls
+[`promote.yml`](.github/workflows/promote.yml), which merges the tested staging commit into `main` only when every
+path `main` would gain matches `allow` and none matches `deny` (renames count as delete + add). It merges as the
+GitHub App (`GOBLIN_APP_ID` / `GOBLIN_APP_PRIVATE_KEY`): a merge made with `GITHUB_TOKEN` would not start the
+production deploy. Reference implementation: swing-shuffle's `ci.yml` and `docs/runbooks/auto-promote-ui.md`.
+
 ## Project type → starter → what it checks
 
 | Project type | Starter | What it checks |
@@ -17,10 +40,11 @@ where required), third-party actions pinned to full commit SHAs, a
 | Python (`requirements*.txt` / `pyproject.toml`) | [`starters/python/ci.yml`](starters/python/ci.yml) | Installs dependencies, `ruff check .` (ruff installed in the job if absent; errors-only rules `E4,E7,E9,F` when the repo has no ruff config), `pytest` if a `tests/` (or `test/`) dir exists. |
 | Go (`go.mod`) | [`starters/go/ci.yml`](starters/go/ci.yml) | Go version from `go.mod`; `go vet ./...`, `go test ./...`, `go build ./...`. |
 | Anything with a `Dockerfile` | [`starters/docker-build/ci.yml`](starters/docker-build/ci.yml) | Builds the image (no push, no registry login) to prove it builds. Inputs `context`, `file`. |
+| Deployed project (staging + production) | [`starters/deployed/ci.yml`](starters/deployed/ci.yml) | Your type's checks on PRs and pushes; deploy staging on push to `staging` + smoke check; optional auto-promote of safe paths to `main` ([`promote.yml`](.github/workflows/promote.yml)); deploy production on push to `main`. Deploy steps are placeholders. |
 | Static HTML site deployed to GitHub Pages | [`starters/static-pages/ci.yml`](starters/static-pages/ci.yml) | Optional build command, upload Pages artifact, deploy on push (build-only on PRs). Caller job needs `pages: write` + `id-token: write`; repo Pages source must be "GitHub Actions". |
 
 The reusable workflows live in [`.github/workflows/`](.github/workflows/)
-(`node-ts.yml`, `python.yml`, `go.yml`, `docker-build.yml`, `static-pages.yml`)
+(`node-ts.yml`, `python.yml`, `go.yml`, `docker-build.yml`, `static-pages.yml`, `promote.yml`)
 and take `working-directory` / version / timeout inputs — see the `inputs:`
 block at the top of each file.
 
@@ -53,6 +77,7 @@ immutable; `v1` moves forward with compatible changes; breaking changes get `v2`
 - **Public reusable workflows are callable from private repos in any org.**
 - **Minutes are billed to the calling repo's owner**, not to this repo. If the
   caller's account has no Actions minutes left, the run will not start.
-- No PATs or secrets are needed or supported; the workflows only use `GITHUB_TOKEN`.
+- No PATs. The check workflows only use `GITHUB_TOKEN`. `promote.yml` alone takes the GitHub App key, passed
+  explicitly (never `secrets: inherit`), and runs only on pushes to `staging`.
 - Self-test: [`lint-workflows.yml`](.github/workflows/lint-workflows.yml) runs
   `actionlint` on every workflow and starter in this repo.
