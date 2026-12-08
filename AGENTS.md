@@ -5,8 +5,8 @@ When you set up a new project, or first touch a project that has **no**
 
 0. Decide the branch model (README "Branch model"): a **deployed** project gets `staging` + `main`
    and `starters/deployed/ci.yml`; a library, tool or config repo stays `main` only.
-   Creating `staging`, turning off auto-delete of head branches and setting deploy secrets are
-   the user's steps: list them as operator steps, don't do them.
+   For a deployed project, create and push `staging` from `main` right away. Setting deploy secrets
+   and environments is the user's step: list it as an operator step, don't do it.
 
 1. Detect the project type from its files:
    - `package.json` + `tsconfig.json` → `starters/node-ts/ci.yml`

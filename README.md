@@ -23,7 +23,7 @@ Rules that go with it:
 
 - **`main` is production.** Nobody pushes to it; it changes through a merged PR or the auto-promote job.
 - **`staging` is shared.** Humans and agents may push to it (checks and the staging deploy run on every push), but it is never deleted or force-pushed.
-- **Auto-delete head branches:** turn it **off** in repos with `staging`. Merging a `staging` → `main` promote PR would otherwise delete `staging` and retarget every open PR into it onto `main`. Private repos on the Free plan can't protect `staging` with a ruleset, so this setting is the only guard. Main-only repos keep it on.
+- **Auto-delete head branches:** off in every repo, so merging a `staging` → `main` promote PR never deletes `staging`. Whoever merges a feature branch deletes it.
 - **Redeploy without an empty commit:** the deployed starter has `workflow_dispatch`: Actions → CI → Run workflow on the branch.
 
 Use [`starters/deployed/ci.yml`](starters/deployed/ci.yml) for the deployed flow. It calls
