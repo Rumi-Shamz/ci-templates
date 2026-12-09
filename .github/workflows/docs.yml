@@ -1,0 +1,46 @@
+# Reusable: check the caller repo's Markdown against the docs standard (scripts/docs-check.py).
+# Errors fail the job (missing docs map, missing front matter, runaway Markdown, unlisted docs, CLAUDE.md with
+# content); warnings don't (expired Work docs, AGENTS.md over ~60 lines). Checks tracked files only.
+name: docs
+
+on:
+  workflow_call:
+    inputs:
+      templates-repo:
+        description: "This templates repo as owner/name: the same one as in the caller's `uses:` line."
+        type: string
+        required: true
+      templates-ref:
+        description: "Commit SHA of this templates repo: the same SHA as in the caller's `uses:` line."
+        type: string
+        required: true
+      timeout-minutes:
+        description: "Job timeout."
+        type: number
+        default: 5
+
+permissions:
+  contents: read
+
+jobs:
+  docs:
+    name: Docs check
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Fetch the checker
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ inputs.templates-repo }}
+          ref: ${{ inputs.templates-ref }}
+          path: .ci-templates
+          sparse-checkout: scripts
+          persist-credentials: false
+
+      - name: Check docs
+        run: python3 -I .ci-templates/scripts/docs-check.py --github .

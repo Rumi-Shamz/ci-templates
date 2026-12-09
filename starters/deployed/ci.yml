@@ -89,6 +89,8 @@ jobs:
       deny: |
         .github/*
         .claude/*
+        *AGENTS.md
+        *CLAUDE.md
         */legal/*
         *package.json
         *package-lock.json
