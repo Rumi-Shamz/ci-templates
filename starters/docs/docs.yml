@@ -1,6 +1,6 @@
 # Docs check for any repo: copy to .github/workflows/docs.yml next to your type's ci.yml.
 # It runs on every PR and push, docs-only ones included (the type starters skip docs-only changes).
-# Pin: replace both SHAs with the ci-templates release that added docs.yml (v1.1.0 or later), and keep them equal.
+# Pinned to ci-templates v1.2.0. When you bump it, change both SHAs and keep them equal.
 name: Docs
 
 on:
@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   docs:
-    uses: Rumi-Shamz/ci-templates/.github/workflows/docs.yml@0000000000000000000000000000000000000000 # v1.1.0
+    uses: Rumi-Shamz/ci-templates/.github/workflows/docs.yml@74738e6fa2a2d691a396e4e759c71d177eb98b51 # v1.2.0
     with:
       templates-repo: Rumi-Shamz/ci-templates
-      templates-ref: 0000000000000000000000000000000000000000 # same SHA as the line above
+      templates-ref: 74738e6fa2a2d691a396e4e759c71d177eb98b51 # same SHA as the line above
