@@ -1,4 +1,6 @@
-# Instructions for coding agents
+# ci-templates: reusable GitHub Actions workflows and starters. Docs map: [docs/README.md](docs/README.md)
+
+## Instructions for coding agents in other repos
 
 When you set up a new project, or first touch a project that has **no**
 `.github/workflows/`, add CI from this repo's starters.
@@ -26,3 +28,7 @@ When you set up a new project, or first touch a project that has **no**
    The one exception is auto-promote, which uses the GitHub App key, passed explicitly to
    `promote.yml` and only from pushes to `staging`.
 6. Pin any additional third-party action to a full commit SHA with a `# vX.Y.Z` comment.
+
+## Verify (changes to this repo)
+- `python3 -I scripts/test_docs_check.py` (docs-check self-test)
+- `actionlint .github/workflows/*.yml starters/*/*.yml` (CI runs it in `lint-workflows.yml`)
