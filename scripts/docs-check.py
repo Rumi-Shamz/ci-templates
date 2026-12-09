@@ -11,7 +11,7 @@ Exit 1 when there are errors; warnings never fail.
 The standard (agent-config, global AGENTS.md "Docs and Markdown"):
 - docs/reference, docs/decisions (NNNN-slug.md), docs/runbooks (no date in the name), docs/work (expires);
 - every file under docs/ has front matter: type, title, updated (+ expires for work);
-- docs/README.md is the map: it links every reference, decision and runbook doc; `## Exempt` lists tool-owned folders;
+- docs/README.md is the map: it links every reference, decision and runbook doc; `## Exempt` lists tool-owned folders and product files;
 - any other .md is runaway, apart from the allowed places below;
 - CLAUDE.md contains only `@AGENTS.md`; AGENTS.md over ~60 lines is a warning.
 Standard library only.
@@ -60,12 +60,15 @@ def front_matter(text: str) -> dict[str, str] | None:
     return fm
 
 
-def exempt_dirs(map_text: str) -> list[str]:
-    """Folders in backticks under `## Exempt` in docs/README.md."""
+def exempt_paths(map_text: str) -> tuple[list[str], set[str]]:
+    """Backticked paths under `## Exempt` in docs/README.md: folders (ending in /) and single files."""
     m = re.search(r"^## Exempt\s*$(.*?)(?=^## |\Z)", map_text, re.M | re.S)
     if not m:
-        return []
-    return [d.strip("/") + "/" for d in re.findall(r"`([^`]+/)`", m.group(1))]
+        return [], set()
+    paths = re.findall(r"`([^`]+)`", m.group(1))
+    dirs = [p.strip("/") + "/" for p in paths if p.endswith("/")]
+    files = {p.removeprefix("./") for p in paths if not p.endswith("/")}
+    return dirs, files
 
 
 def map_links(map_text: str) -> set[str]:
@@ -108,7 +111,7 @@ def check(repo: Path, include_untracked: bool, today: dt.date):
     map_text = map_path.read_text(encoding="utf-8", errors="replace") if map_path.is_file() else ""
     if not map_text:
         err("docs/README.md", "missing: every repo has a docs map (template: agent-config skills/docs-tidy)")
-    exempt = exempt_dirs(map_text)
+    exempt, exempt_files = exempt_paths(map_text)
     linked = map_links(map_text)
     for target in sorted(linked):
         if target.startswith("docs/") and target.endswith(".md") and not (repo / target).exists():
@@ -120,7 +123,7 @@ def check(repo: Path, include_untracked: bool, today: dt.date):
             continue
         name = PurePosixPath(rel).name
         parts = PurePosixPath(rel).parts
-        if any(rel.startswith(d) for d in exempt):
+        if rel in exempt_files or any(rel.startswith(d) for d in exempt):
             continue
 
         if name in ("AGENTS.md", "CLAUDE.md"):
@@ -172,7 +175,7 @@ def check(repo: Path, include_untracked: bool, today: dt.date):
         if rel.startswith(ALLOWED_PREFIXES) or name == "SKILL.md" or in_skill_folder(repo, rel):
             continue
         err(rel, "runaway Markdown: move it under docs/ (raw material belongs gitignored in _inputs/), "
-                 "or list its tool-owned folder under ## Exempt in the map")
+                 "or list it (or its tool-owned folder) under ## Exempt in the map")
     return errors, warnings, len(files)
 
 

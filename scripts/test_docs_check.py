@@ -75,6 +75,10 @@ results = [
     expect("dated runbook", changed(**{"docs/runbooks/go-live-2026-11.md": FM.format(t="runbook", extra=""),
                                        "docs/README.md": MAP + "- [Go-live](runbooks/go-live-2026-11.md)\n"}), 1, "date in its name"),
     expect("CLAUDE.md with content", changed(CLAUDE_DOT_md="# rules here\n"), 1, "must contain only"),
+    expect("exempt file passes", changed(**{"FACTS.md": "x\n", "docs/README.md": MAP + "- `FACTS.md`: product file\n"}), 0,
+           "0 error(s), 0 warning(s)"),
+    expect("exempt file is exact, not a prefix", changed(**{"FACTS.md.bak.md": "x\n",
+           "docs/README.md": MAP + "- `FACTS.md`: product file\n"}), 1, "FACTS.md.bak.md: runaway"),
     expect("long AGENTS.md warns only", changed(AGENTS_DOT_md="x\n" * 80), 0, "80 lines (soft cap 60)"),
 ]
 sys.exit(0 if all(results) else 1)
