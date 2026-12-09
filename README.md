@@ -42,9 +42,10 @@ production deploy. Reference implementation: swing-shuffle's `ci.yml` and `docs/
 | Anything with a `Dockerfile` | [`starters/docker-build/ci.yml`](starters/docker-build/ci.yml) | Builds the image (no push, no registry login) to prove it builds. Inputs `context`, `file`. |
 | Deployed project (staging + production) | [`starters/deployed/ci.yml`](starters/deployed/ci.yml) | Your type's checks on PRs and pushes; deploy staging on push to `staging` + smoke check; optional auto-promote of safe paths to `main` ([`promote.yml`](.github/workflows/promote.yml)); deploy production on push to `main`. Deploy steps are placeholders. |
 | Static HTML site deployed to GitHub Pages | [`starters/static-pages/ci.yml`](starters/static-pages/ci.yml) | Optional build command, upload Pages artifact, deploy on push (build-only on PRs). Caller job needs `pages: write` + `id-token: write`; repo Pages source must be "GitHub Actions". |
+| Every repo: docs check | [`starters/docs/docs.yml`](starters/docs/docs.yml) (copy as `.github/workflows/docs.yml`) | Runs [`scripts/docs-check.py`](scripts/docs-check.py) on every PR and push, docs-only included: docs map, front matter, runaway Markdown, CLAUDE.md = `@AGENTS.md`. Expired Work docs and long AGENTS.md only warn. Run it locally: `python3 -I scripts/docs-check.py <repo> [--all]`. |
 
 The reusable workflows live in [`.github/workflows/`](.github/workflows/)
-(`node-ts.yml`, `python.yml`, `go.yml`, `docker-build.yml`, `static-pages.yml`, `promote.yml`)
+(`node-ts.yml`, `python.yml`, `go.yml`, `docker-build.yml`, `static-pages.yml`, `promote.yml`, `docs.yml`)
 and take `working-directory` / version / timeout inputs — see the `inputs:`
 block at the top of each file.
 
