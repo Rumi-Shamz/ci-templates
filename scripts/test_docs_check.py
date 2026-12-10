@@ -79,6 +79,10 @@ results = [
            "0 error(s), 0 warning(s)"),
     expect("exempt file is exact, not a prefix", changed(**{"FACTS.md.bak.md": "x\n",
            "docs/README.md": MAP + "- `FACTS.md`: product file\n"}), 1, "FACTS.md.bak.md: runaway"),
+    expect("INBOX.md at the root and in a module folder passes",
+           changed(INBOX_DOT_md="x\n", component_1__INBOX_DOT_md="x\n"), 0, "0 error(s), 0 warning(s)"),
+    expect("INBOX.md two folders down is runaway", changed(a__b__INBOX_DOT_md="x\n"), 1, "a/b/INBOX.md: runaway"),
+    expect("old per-source inboxes are runaway", changed(**{"TAB-INBOX.md": "x\n"}), 1, "TAB-INBOX.md: runaway"),
     expect("long AGENTS.md warns only", changed(AGENTS_DOT_md="x\n" * 80), 0, "80 lines (soft cap 60)"),
 ]
 sys.exit(0 if all(results) else 1)

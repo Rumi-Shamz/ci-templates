@@ -12,6 +12,8 @@ The standard (agent-config, global AGENTS.md "Docs and Markdown"):
 - docs/reference, docs/decisions (NNNN-slug.md), docs/runbooks (no date in the name), docs/work (expires);
 - every file under docs/ has front matter: type, title, updated (+ expires for work);
 - docs/README.md is the map: it links every reference, decision and runbook doc; `## Exempt` lists tool-owned folders and product files;
+- INBOX.md (tab-rescue / yt-extract routing inbox, one ## section per source) is allowed at the root and
+  one folder down (a module folder such as venture-os's component-N-*/);
 - any other .md is runaway, apart from the allowed places below;
 - CLAUDE.md contains only `@AGENTS.md`; AGENTS.md over ~60 lines is a warning.
 Standard library only.
@@ -29,6 +31,7 @@ TYPES = {"reference", "decision", "runbook", "work"}
 ROOT_FILES = {"readme", "changelog", "contributing", "security", "license", "code_of_conduct"}
 SKIP_DIRS = {"node_modules", "vendor", "dist", "build", "docker", ".git", ".venv", "venv", "__pycache__",
              ".next", "coverage", "target", ".playwright-mcp"}
+INBOX = "INBOX.md"   # the routing inbox: root or a top-level module folder
 ALLOWED_PREFIXES = (".github/", ".claude/agents/", ".claude/skills/", ".changeset/")
 DATE_IN_NAME = re.compile(r"(19|20)\d\d-(0[1-9]|1[0-2])")
 DECISION_NAME = re.compile(r"^\d{4}-[a-z0-9][a-z0-9-]*\.md$")
@@ -171,6 +174,8 @@ def check(repo: Path, include_untracked: bool, today: dt.date):
         if len(parts) == 1 and PurePosixPath(name).stem.lower() in ROOT_FILES:
             continue
         if name.lower() == "readme.md":
+            continue
+        if name == INBOX and len(parts) <= 2:
             continue
         if rel.startswith(ALLOWED_PREFIXES) or name == "SKILL.md" or in_skill_folder(repo, rel):
             continue
